@@ -27,7 +27,7 @@ object `package` extends Module {
   /** The Scala versions the notebooks are run with, one per binary Scala version we publish for */
   def scalaVersions = Seq("2.12.21", "2.13.18", "3.9.0")
 
-  def uvVersion = "0.12.18"
+  def uvVersion = "0.13.12"
 
   /** Paths put in cached task values have to be the real ones: the ones of Mill no-daemon runs go
     * through a symlink that only lives as long as the run.
