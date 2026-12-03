@@ -146,7 +146,7 @@ object PythonCells {
       )
 
       kernelOpt = Some(kernel)
-      kernel.addExecuteHook(new Hook(kernel))
+      addExecuteHookFirst(kernel, new Hook(kernel))
       kernel.addPostRunHook(
         new JupyterApi.PostRunHook {
           def process(result: ExecuteResult): ExecuteResult = {
@@ -163,6 +163,29 @@ object PythonCells {
         _ => module.interrupt()
       )
     }
+  }
+
+  /** Adds an execute hook, so that it runs before the ones already added
+    *
+    * The Toree cell magic hook of almond 0.15.0 discards the cells starting with a magic it doesn't
+    * know, like `%%python`, so we need to run before it when `--toree-magics` is enabled. The
+    * execute hooks aren't part of the public API, we get them via reflection, and fall back to
+    * adding our hook after them if that fails.
+    */
+  private def addExecuteHookFirst(kernel: JupyterApi, hook: JupyterApi.ExecuteHook): Unit = {
+    val existing =
+      try
+        kernel.getClass.getMethod("executeHooks").invoke(kernel) match {
+          case hooks: scala.collection.Seq[_] =>
+            hooks.toList.collect { case h: JupyterApi.ExecuteHook => h }
+          case _ => Nil
+        }
+      catch {
+        case _: ReflectiveOperationException => Nil
+      }
+    existing.foreach(kernel.removeExecuteHook)
+    kernel.addExecuteHook(hook)
+    existing.foreach(kernel.addExecuteHook)
   }
 
   /** The result of running a `%%python` cell */
