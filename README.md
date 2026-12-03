@@ -50,6 +50,24 @@ Python cells run in the globals of ScalaPy, so that what they define can be acce
 py.Dynamic.global.xs.sum().as[Int]
 ```
 
+`-i` sets Scala values as Python globals before running a cell, and `-o` binds Python globals as
+Scala values after it:
+```python
+%%python -i values -o total:Double,stats
+total = sum(values)
+stats = {"min": min(values), "max": max(values)}
+```
+```scala
+total * 2                               // Double
+stats.bracketAccess("max").as[Double]   // stats is a py.Dynamic
+```
+`-i` accepts the values ScalaPy can write (numbers, strings, maps, tuples, `py.Any`, …) and Scala
+sequences, which are copied to Python lists. `-o` values are `py.Dynamic` references to the Python
+objects, or are converted to the type given after `:`. They are bound to what the Python names
+refer to when the cell ends, and don't follow later re-assignments in Python.
+
+Cells with `-i` or `-o` are run via generated Scala code, so they take a Scala compilation.
+
 Limitations:
 - completion and inspections in `%%python` cells are those of Scala
 - output that native code writes directly to the standard output or error isn't captured

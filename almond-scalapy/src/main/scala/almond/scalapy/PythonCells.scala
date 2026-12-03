@@ -1,10 +1,10 @@
 package almond.scalapy
 
 import almond.api.JupyterApi
-import almond.interpreter.api.DisplayData
+import almond.interpreter.api.{DisplayData, ExecuteResult}
 import me.shadaj.scalapy.interpreter.CPythonInterpreter
 import me.shadaj.scalapy.py
-import me.shadaj.scalapy.readwrite.Writer
+import me.shadaj.scalapy.readwrite.{Reader, Writer}
 
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -20,6 +20,20 @@ import scala.io.Source
 object PythonCells {
 
   private val initialized = new AtomicBoolean(false)
+
+  @volatile private var kernelOpt = Option.empty[JupyterApi]
+
+  private def kernel: JupyterApi =
+    kernelOpt.getOrElse {
+      throw new IllegalStateException(
+        "%%python cells not initialized, call almond.scalapy.initPython(kernel) first"
+      )
+    }
+
+  /** The value of `kernel.silent` before a cell running generated code set it, to be restored after
+    * it
+    */
+  @volatile private var silentToRestore = Option.empty[Boolean]
 
   private val moduleName = "almond_scalapy_cells"
 
@@ -124,7 +138,19 @@ object PythonCells {
            |""".stripMargin
       )
 
-      kernel.addExecuteHook(new Hook)
+      kernelOpt = Some(kernel)
+      kernel.addExecuteHook(new Hook(kernel))
+      kernel.addPostRunHook(
+        new JupyterApi.PostRunHook {
+          def process(result: ExecuteResult): ExecuteResult = {
+            for (silent <- silentToRestore) {
+              silentToRestore = None
+              kernel.silent(silent)
+            }
+            result
+          }
+        }
+      )
       kernel.addPostInterruptHook(
         "almond-scalapy-python-cells",
         _ => module.interrupt()
@@ -180,22 +206,109 @@ object PythonCells {
       None
   }
 
-  private final class Hook extends JupyterApi.ExecuteHook {
+  /** Thrown by the code generated for `%%python` cells, when Python raises an exception */
+  final class PythonCellException(val name: String, val message: String)
+      extends Exception(if (message.isEmpty) name else s"$name: $message") {
+    // the Python traceback is printed instead
+    override def fillInStackTrace(): Throwable = this
+  }
+
+  // Called from the code generated for `%%python` cells with options
+
+  /** Sets a Python global from Scala (`-i`) */
+  def set[T](name: String, value: T)(implicit input: PythonInput[T]): Unit =
+    CPythonInterpreter.set(name, input.toPython(value))
+
+  /** Runs the code of a cell, publishing its result, and throwing if Python raised an exception */
+  def runCell(code: String): Unit =
+    run(code) match {
+      case RunResult.Success(resOpt) =>
+        for (res <- resOpt)
+          kernel.publish.display(res)
+      case RunResult.Error(name, message, traceback) =>
+        kernel.publish.stderr(traceback.mkString("", "\n", "\n"))
+        throw new PythonCellException(name, message)
+    }
+
+  /** A Python global, bound as a Scala value after a cell ran (`-o`) */
+  def bound(name: String): py.Dynamic =
+    if (module.has_global(name).as[Boolean])
+      py.Dynamic.global.selectDynamic(name)
+    else
+      throw new PythonCellException("NameError", s"name '$name' is not defined")
+
+  /** A Python global, converted to a Scala type, after a cell ran (`-o name:Type`) */
+  def boundAs[T](name: String, typeName: String)(implicit reader: Reader[T]): T = {
+    val value = bound(name)
+    try value.as[T]
+    catch {
+      case e: py.PythonException =>
+        val pythonType = py.Dynamic.global.`type`(value).__name__.as[String]
+        throw new PythonCellException(
+          "TypeError",
+          s"Cannot convert '$name' ($pythonType) to $typeName (${e.getMessage})"
+        )
+    }
+  }
+
+  /** A Scala string literal for s */
+  private def literal(s: String): String = {
+    val b = new StringBuilder("\"")
+    for (c <- s)
+      c match {
+        case '"'                     => b ++= "\\\""
+        case '\\'                    => b ++= "\\\\"
+        case '\n'                    => b ++= "\\n"
+        case '\r'                    => b ++= "\\r"
+        case '\t'                    => b ++= "\\t"
+        case c if c < ' ' || c > '~' => b ++= "\\u%04x".format(c.toInt)
+        case c                       => b += c
+      }
+    b += '"'
+    b.result()
+  }
+
+  private def ident(name: String): String =
+    s"`$name`"
+
+  /** Scala code running a cell with options */
+  private[scalapy] def scalaCode(options: PythonCellOptions, body: String): String = {
+    val obj    = "_root_.almond.scalapy.PythonCells"
+    val inputs = options.inputs.map { name =>
+      s"$obj.set(${literal(name)}, ${ident(name)})"
+    }
+    val run     = s"$obj.runCell(${literal(body)})"
+    val outputs = options.outputs.map {
+      case (name, None) =>
+        s"val ${ident(name)} = $obj.bound(${literal(name)})"
+      case (name, Some(tpe)) =>
+        s"val ${ident(name)}: $tpe = $obj.boundAs[$tpe](${literal(name)}, ${literal(tpe)})"
+    }
+    (inputs ++ Seq(run) ++ outputs).mkString("", "\n", "\n")
+  }
+
+  private final class Hook(kernel: JupyterApi) extends JupyterApi.ExecuteHook {
     def hook(code: String): Either[JupyterApi.ExecuteHookResult, String] =
       split(code) match {
-        case None                             => Right(code)
-        case Some((args, _)) if args.nonEmpty =>
-          Left(JupyterApi.ExecuteHookResult.Error(
-            "IllegalArgumentException",
-            s"Unrecognized %%python arguments: $args",
-            Nil
-          ))
-        case Some((_, body)) =>
-          run(body) match {
-            case RunResult.Success(resOpt) =>
-              Left(JupyterApi.ExecuteHookResult.Success(resOpt.getOrElse(DisplayData.empty)))
-            case RunResult.Error(name, message, traceback) =>
-              Left(JupyterApi.ExecuteHookResult.Error(name, message, traceback))
+        case None               => Right(code)
+        case Some((args, body)) =>
+          PythonCellOptions.parse(args) match {
+            case Left(err) =>
+              Left(JupyterApi.ExecuteHookResult.Error("IllegalArgumentException", err, Nil))
+            case Right(options) if options.runsScalaCode =>
+              // The generated code publishes the Python result itself, don't let the kernel
+              // print the values it defines
+              if (silentToRestore.isEmpty)
+                silentToRestore = Some(kernel.silent)
+              kernel.silent(true)
+              Right(scalaCode(options, body))
+            case Right(_) =>
+              run(body) match {
+                case RunResult.Success(resOpt) =>
+                  Left(JupyterApi.ExecuteHookResult.Success(resOpt.getOrElse(DisplayData.empty)))
+                case RunResult.Error(name, message, traceback) =>
+                  Left(JupyterApi.ExecuteHookResult.Error(name, message, traceback))
+              }
           }
       }
   }

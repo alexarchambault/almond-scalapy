@@ -329,3 +329,7 @@ def clear_interrupt(thread):
 
 def current_thread_id():
     return threading.get_ident()
+
+
+def has_global(name):
+    return name in user_ns
