@@ -20,6 +20,43 @@ almond.scalapy.initDisplay
 ```
 to have the kernel display ScalaPy values with their Python rich representations.
 
+## Python cells
+
+Call
+```scala
+almond.scalapy.initPython(kernel)
+```
+to run cells starting with a `%%python` line with the Python interpreter of ScalaPy:
+```python
+%%python
+import numpy as np
+xs = np.arange(10)
+print("Hello from Python")
+xs.sum()
+```
+This works whether `--toree-magics` is enabled or not.
+
+What these cells print is sent to the cell output. Their last expression is their result,
+unless it's followed by `;`. Results, and the values passed to the `display` function these
+cells can call, are shown using their `_repr_*_` methods (`_repr_html_`, `_repr_png_`, …).
+Exceptions are reported with their Python traceback, and interrupting a cell raises
+`KeyboardInterrupt` in it.
+
+Unless `MPLBACKEND` is set, matplotlib uses a backend that shows the figures of a cell when it
+ends, or when `plt.show()` is called.
+
+Python cells run in the globals of ScalaPy, so that what they define can be accessed from Scala:
+```scala
+py.Dynamic.global.xs.sum().as[Int]
+```
+
+Limitations:
+- completion and inspections in `%%python` cells are those of Scala
+- output that native code writes directly to the standard output or error isn't captured
+- interrupting a cell only works when the kernel can interrupt hooks: almond 0.15.0 kernels on
+  JDK 20 or later can only do that when interrupted with an `interrupt_request` message
+  (`"interrupt_mode": "message"` in their kernel spec), not with `SIGINT`
+
 ## Building
 
 ```text

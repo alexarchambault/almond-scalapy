@@ -23,6 +23,17 @@ package object scalapy {
     )
   }
 
+  /** Enables `%%python` cells
+    *
+    * Cells whose first line is `%%python` are then run by the Python interpreter of ScalaPy, in its
+    * globals: what they define can be accessed from Scala via `py.Dynamic.global`.
+    *
+    * @param kernel
+    *   the `kernel` value of Almond sessions
+    */
+  def initPython(kernel: almond.api.JupyterApi): Unit =
+    PythonCells.init(kernel)
+
   private val pyFormatDisplayData = py.Dynamic.global.__almond_scalapy_format_display_data
 
   private def formatDisplayData(obj: py.Any): (Map[String, String], Map[String, String]) = {
