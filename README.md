@@ -66,7 +66,30 @@ sequences, which are copied to Python lists. `-o` values are `py.Dynamic` refere
 objects, or are converted to the type given after `:`. They are bound to what the Python names
 refer to when the cell ends, and don't follow later re-assignments in Python.
 
-Cells with `-i` or `-o` are run via generated Scala code, so they take a Scala compilation.
+`--bind` (or `-b`) binds all the names a cell defines at its top level as Scala values, like
+`-o` would, without listing them:
+```python
+%%python --bind
+radius = 2.0
+def area(r):
+    return 3.14 * r ** 2
+```
+```scala
+area(radius).as[Double]
+```
+Names starting with `_` aren't bound, nor the names of imported modules, unless
+`--bind-imports` is passed. The names are found by looking at the code of the cell before it
+runs. If a name is only assigned in a branch that doesn't run, accessing it fails with a
+`NameError` when the cell ends. Bound names can shadow Scala values of the same name.
+
+Pass `autoBind = true` to `initPython` to bind names by default, and disable it in specific
+cells with `--no-bind`:
+```scala
+almond.scalapy.initPython(kernel, autoBind = true)
+```
+
+Cells with `-i`, `-o`, or names to bind are run via generated Scala code, so they take a Scala
+compilation. The others don't.
 
 Limitations:
 - completion and inspections in `%%python` cells are those of Scala

@@ -34,6 +34,17 @@ package object scalapy {
   def initPython(kernel: almond.api.JupyterApi): Unit =
     PythonCells.init(kernel)
 
+  /** Enables `%%python` cells
+    *
+    * @param kernel
+    *   the `kernel` value of Almond sessions
+    * @param autoBind
+    *   whether `%%python` cells bind the names they define as Scala values by default, like with
+    *   `%%python --bind`
+    */
+  def initPython(kernel: almond.api.JupyterApi, autoBind: Boolean): Unit =
+    PythonCells.init(kernel, autoBind)
+
   private val pyFormatDisplayData = py.Dynamic.global.__almond_scalapy_format_display_data
 
   private def formatDisplayData(obj: py.Any): (Map[String, String], Map[String, String]) = {

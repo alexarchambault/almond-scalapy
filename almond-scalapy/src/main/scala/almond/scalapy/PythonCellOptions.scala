@@ -9,14 +9,18 @@ import scala.collection.mutable.ListBuffer
   * @param outputs
   *   Python globals to bind as Scala values after running the cell, with the type to convert them
   *   to, if any (`-o x,n:Int`)
+  * @param bind
+  *   whether to bind all the names the cell defines as Scala values (`--bind` / `--no-bind`), if
+  *   specified
+  * @param bindImports
+  *   whether automatic binding should include the names of imported modules (`--bind-imports`)
   */
 private[scalapy] final case class PythonCellOptions(
   inputs: List[String] = Nil,
-  outputs: List[(String, Option[String])] = Nil
-) {
-  def runsScalaCode: Boolean =
-    inputs.nonEmpty || outputs.nonEmpty
-}
+  outputs: List[(String, Option[String])] = Nil,
+  bind: Option[Boolean] = None,
+  bindImports: Boolean = false
+)
 
 private[scalapy] object PythonCellOptions {
 
@@ -78,6 +82,12 @@ private[scalapy] object PythonCellOptions {
           names("-i", value).flatMap(n => helper(rest, acc.copy(inputs = acc.inputs ++ n)))
         case ("-o" | "--output") :: value :: rest =>
           outputs(value).flatMap(o => helper(rest, acc.copy(outputs = acc.outputs ++ o)))
+        case ("-b" | "--bind") :: rest =>
+          helper(rest, acc.copy(bind = Some(true)))
+        case "--no-bind" :: rest =>
+          helper(rest, acc.copy(bind = Some(false)))
+        case "--bind-imports" :: rest =>
+          helper(rest, acc.copy(bind = acc.bind.orElse(Some(true)), bindImports = true))
         case (opt @ ("-i" | "--input" | "-o" | "--output")) :: Nil =>
           Left(s"Missing value for $opt")
         case other :: _ =>

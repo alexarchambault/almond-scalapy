@@ -23,6 +23,9 @@ object PythonCells {
 
   @volatile private var kernelOpt = Option.empty[JupyterApi]
 
+  /** Whether `%%python` cells bind the names they define as Scala values by default */
+  @volatile private var autoBind = false
+
   private def kernel: JupyterApi =
     kernelOpt.getOrElse {
       throw new IllegalStateException(
@@ -102,6 +105,10 @@ object PythonCells {
   }
 
   def init(kernel: JupyterApi): Unit =
+    init(kernel, autoBind = false)
+
+  def init(kernel: JupyterApi, autoBind: Boolean): Unit = {
+    this.autoBind = autoBind
     if (initialized.compareAndSet(false, true)) {
       loadModule()
 
@@ -156,6 +163,7 @@ object PythonCells {
         _ => module.interrupt()
       )
     }
+  }
 
   /** The result of running a `%%python` cell */
   private[scalapy] sealed abstract class RunResult extends Product with Serializable
@@ -272,7 +280,11 @@ object PythonCells {
     s"`$name`"
 
   /** Scala code running a cell with options */
-  private[scalapy] def scalaCode(options: PythonCellOptions, body: String): String = {
+  private[scalapy] def scalaCode(
+    options: PythonCellOptions,
+    autoBound: Seq[String],
+    body: String
+  ): String = {
     val obj    = "_root_.almond.scalapy.PythonCells"
     val inputs = options.inputs.map { name =>
       s"$obj.set(${literal(name)}, ${ident(name)})"
@@ -284,8 +296,23 @@ object PythonCells {
       case (name, Some(tpe)) =>
         s"val ${ident(name)}: $tpe = $obj.boundAs[$tpe](${literal(name)}, ${literal(tpe)})"
     }
-    (inputs ++ Seq(run) ++ outputs).mkString("", "\n", "\n")
+    val autoOutputs = autoBound.map { name =>
+      s"val ${ident(name)} = $obj.bound(${literal(name)})"
+    }
+    (inputs ++ Seq(run) ++ outputs ++ autoOutputs).mkString("", "\n", "\n")
   }
+
+  /** The names a cell defines, to be bound as Scala values, if automatic binding is enabled */
+  private def autoBoundNames(options: PythonCellOptions, body: String): Seq[String] =
+    if (options.bind.getOrElse(autoBind)) {
+      val explicit = options.outputs.map(_._1).toSet
+      module
+        .bound_names(body, options.bindImports)
+        .as[List[String]]
+        .filter(!explicit(_))
+    }
+    else
+      Nil
 
   private final class Hook(kernel: JupyterApi) extends JupyterApi.ExecuteHook {
     def hook(code: String): Either[JupyterApi.ExecuteHookResult, String] =
@@ -295,20 +322,25 @@ object PythonCells {
           PythonCellOptions.parse(args) match {
             case Left(err) =>
               Left(JupyterApi.ExecuteHookResult.Error("IllegalArgumentException", err, Nil))
-            case Right(options) if options.runsScalaCode =>
-              // The generated code publishes the Python result itself, don't let the kernel
-              // print the values it defines
-              if (silentToRestore.isEmpty)
-                silentToRestore = Some(kernel.silent)
-              kernel.silent(true)
-              Right(scalaCode(options, body))
-            case Right(_) =>
-              run(body) match {
-                case RunResult.Success(resOpt) =>
-                  Left(JupyterApi.ExecuteHookResult.Success(resOpt.getOrElse(DisplayData.empty)))
-                case RunResult.Error(name, message, traceback) =>
-                  Left(JupyterApi.ExecuteHookResult.Error(name, message, traceback))
+            case Right(options) =>
+              val autoBound = autoBoundNames(options, body)
+              if (options.inputs.nonEmpty || options.outputs.nonEmpty || autoBound.nonEmpty) {
+                // The generated code publishes the Python result itself, don't let the kernel
+                // print the values it defines
+                if (silentToRestore.isEmpty)
+                  silentToRestore = Some(kernel.silent)
+                kernel.silent(true)
+                Right(scalaCode(options, autoBound, body))
               }
+              else
+                run(body) match {
+                  case RunResult.Success(resOpt) =>
+                    Left(
+                      JupyterApi.ExecuteHookResult.Success(resOpt.getOrElse(DisplayData.empty))
+                    )
+                  case RunResult.Error(name, message, traceback) =>
+                    Left(JupyterApi.ExecuteHookResult.Error(name, message, traceback))
+                }
           }
       }
   }

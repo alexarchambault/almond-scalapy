@@ -257,6 +257,108 @@ class _BackendFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 
 # Running cells
 
+def _assigned_names(target, names):
+    if isinstance(target, ast.Name):
+        names.append(target.id)
+    elif isinstance(target, (ast.Tuple, ast.List)):
+        for elt in target.elts:
+            _assigned_names(elt, names)
+    elif isinstance(target, ast.Starred):
+        _assigned_names(target.value, names)
+
+
+class _NamedExprs(ast.NodeVisitor):
+    """Collects the targets of walrus expressions, without looking into nested scopes"""
+
+    def __init__(self, names):
+        self.names = names
+
+    def visit_NamedExpr(self, node):
+        self.names.append(node.target.id)
+        self.generic_visit(node)
+
+    def visit_Lambda(self, node):
+        pass
+
+    def visit_FunctionDef(self, node):
+        pass
+
+    def visit_AsyncFunctionDef(self, node):
+        pass
+
+    def visit_ClassDef(self, node):
+        pass
+
+    def _comprehension(self, node):
+        # walrus targets in comprehensions bind in the enclosing scope
+        self.generic_visit(node)
+
+    visit_ListComp = _comprehension
+    visit_SetComp = _comprehension
+    visit_DictComp = _comprehension
+    visit_GeneratorExp = _comprehension
+
+
+def _statement_names(stmts, names, include_imports):
+    for stmt in stmts:
+        if isinstance(stmt, ast.Assign):
+            for target in stmt.targets:
+                _assigned_names(target, names)
+        elif isinstance(stmt, (ast.AnnAssign, ast.AugAssign)):
+            _assigned_names(stmt.target, names)
+        elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.append(stmt.name)
+        elif isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            if include_imports:
+                for alias in stmt.names:
+                    if alias.name != "*":
+                        names.append(alias.asname or alias.name.split(".")[0])
+            continue
+        elif isinstance(stmt, (ast.For, ast.AsyncFor)):
+            _assigned_names(stmt.target, names)
+        elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+            for item in stmt.items:
+                if item.optional_vars is not None:
+                    _assigned_names(item.optional_vars, names)
+
+        if not isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            _NamedExprs(names).visit(stmt)
+
+        # statements nested in top-level blocks bind module-level names too
+        for field in ("body", "orelse", "finalbody"):
+            nested = getattr(stmt, field, None)
+            if isinstance(nested, list) and not isinstance(
+                stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+            ):
+                _statement_names(nested, names, include_imports)
+        for handler in getattr(stmt, "handlers", None) or []:
+            # "except ... as name" unbinds name at the end of the handler, so it's left out
+            _statement_names(handler.body, names, include_imports)
+        for case in getattr(stmt, "cases", None) or []:
+            _statement_names(case.body, names, include_imports)
+
+
+def bound_names(code, include_imports=False):
+    """The names a cell binds at module level, in the order they first appear
+
+    Names starting with '_' are left out. Returns an empty list if the cell doesn't parse - running
+    it reports the syntax error.
+    """
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return []
+    names = []
+    _statement_names(tree.body, names, include_imports)
+    seen = set()
+    result = []
+    for name in names:
+        if name not in seen and not name.startswith("_"):
+            seen.add(name)
+            result.append(name)
+    return result
+
+
 def _error(exc_type, exc, tb):
     lines = []
     for chunk in traceback.format_exception(exc_type, exc, tb):
