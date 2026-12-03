@@ -51,7 +51,7 @@ object `package` extends Module {
 
   /** An almond kernel, running a specific Scala version */
   object kernel extends Cross[Kernel](scalaVersions)
-  trait Kernel extends Cross.Module[String] with ScalaModule {
+  trait Kernel  extends Cross.Module[String] with ScalaModule {
     def scalaVersion = crossValue
     // The JVM the kernel runs on
     def jvmVersion = "21"
@@ -101,7 +101,7 @@ object `package` extends Module {
     def kernelSpec = Task {
       val java      = javaHome().getOrElse(sys.error("No JVM for the kernel")).path / "bin" / "java"
       val classPath = resolvedRunMvnDeps().map(ref => realPath(ref.path))
-      val argv = Seq(
+      val argv      = Seq(
         realPath(java),
         "-cp",
         classPath.mkString(File.pathSeparator),
@@ -165,7 +165,7 @@ object `package` extends Module {
 
   object test extends ScalaModule with TestModule.Munit {
     def scalaVersion = build.ScalaVersions.scala3Compat
-    def mvnDeps = Seq(
+    def mvnDeps      = Seq(
       mvn"org.scalameta::munit:1.3.6",
       mvn"com.lihaoyi::os-lib:0.11.8",
       mvn"com.lihaoyi::ujson:4.4.3"

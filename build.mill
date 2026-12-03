@@ -28,8 +28,7 @@ object ScalaVersions {
     * of JDK 21.
     */
   def jvmVersionFor(sv: String): Option[String] = {
-    val needsJvm17 =
-      (sv.startsWith("2.12.") && Version(sv) < Version("2.12.18")) ||
+    val needsJvm17 = (sv.startsWith("2.12.") && Version(sv) < Version("2.12.18")) ||
       (sv.startsWith("2.13.") && Version(sv) < Version("2.13.11"))
     if (needsJvm17) Some("17")
     else None
@@ -143,7 +142,7 @@ trait AlmondScalaPy extends CrossSbtModule with PublishModule with Mima {
   )
   def scalacOptions = Task {
     // see http://tpolecat.github.io/2017/04/25/scalac-flags.html
-    val sv = Version(scalaVersion())
+    val sv            = Version(scalaVersion())
     val scala2Options =
       if (scalaVersion().startsWith("2.")) Seq("-explaintypes")
       else Nil
@@ -205,7 +204,7 @@ object `scalac-jrt-patch` extends ScalaModule {
   def scalaVersion0 = "2.12.8"
   def scalaVersion  = scalaVersion0
   // The oldest JVM Mill runs scalac on - the one ScalaVersions.jvmVersionFor picks for 2.12.8
-  def jvmVersion = "17"
+  def jvmVersion     = "17"
   def compileMvnDeps = Seq(
     mvn"org.scala-lang:scala-compiler:$scalaVersion0"
   )
