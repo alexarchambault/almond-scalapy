@@ -36,6 +36,11 @@ xs.sum()
 ```
 This works whether `--toree-magics` is enabled or not.
 
+Unless ScalaPy was told which Python library to load (via `SCALAPY_PYTHON_LIBRARY` or the
+`scalapy.python.library` Java property), `initPython` and `initDisplay` use the Python of the active
+virtual environment (`VIRTUAL_ENV`), or the `python3` of the `PATH`, along with its packages. They
+need to be called before anything else loads Python via ScalaPy for that.
+
 What these cells print is sent to the cell output. Their last expression is their result,
 unless it's followed by `;`. Results, and the values passed to the `display` function these
 cells can call, are shown using their `_repr_*_` methods (`_repr_html_`, `_repr_png_`, …).

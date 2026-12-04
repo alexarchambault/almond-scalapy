@@ -107,6 +107,7 @@ object PythonCells {
   def init(kernel: JupyterApi, autoBind: Boolean): Unit = {
     this.autoBind = autoBind
     if (initialized.compareAndSet(false, true)) {
+      PythonEnvironment.configure()
       loadModule()
 
       val stdout: String => Unit =
