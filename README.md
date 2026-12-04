@@ -24,7 +24,7 @@ to have the kernel display ScalaPy values with their Python rich representations
 
 Call
 ```scala
-almond.scalapy.initPython(kernel)
+almond.scalapy.initPython()
 ```
 to run cells starting with a `%%python` line with the Python interpreter of ScalaPy:
 ```python
@@ -85,7 +85,7 @@ runs. If a name is only assigned in a branch that doesn't run, accessing it fail
 Pass `autoBind = true` to `initPython` to bind names by default, and disable it in specific
 cells with `--no-bind`:
 ```scala
-almond.scalapy.initPython(kernel, autoBind = true)
+almond.scalapy.initPython(autoBind = true)
 ```
 
 Cells with `-i`, `-o`, or names to bind are run via generated Scala code, so they take a Scala

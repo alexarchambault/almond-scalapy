@@ -13,8 +13,8 @@ import scala.io.Source
 
 /** `%%python` cells, run with the Python interpreter of ScalaPy
   *
-  * Enable them with `almond.scalapy.initPython(kernel)`. Cells starting with a `%%python` line then
-  * get run by Python. Their code is run in the globals of ScalaPy, so that what they define is
+  * Enable them with `almond.scalapy.initPython()`. Cells starting with a `%%python` line then get
+  * run by Python. Their code is run in the globals of ScalaPy, so that what they define is
   * accessible from Scala via `py.Dynamic.global`.
   */
 object PythonCells {
@@ -29,7 +29,7 @@ object PythonCells {
   private def kernel: JupyterApi =
     kernelOpt.getOrElse {
       throw new IllegalStateException(
-        "%%python cells not initialized, call almond.scalapy.initPython(kernel) first"
+        "%%python cells not initialized, call almond.scalapy.initPython() first"
       )
     }
 
@@ -103,9 +103,6 @@ object PythonCells {
         }
       )
   }
-
-  def init(kernel: JupyterApi): Unit =
-    init(kernel, autoBind = false)
 
   def init(kernel: JupyterApi, autoBind: Boolean): Unit = {
     this.autoBind = autoBind

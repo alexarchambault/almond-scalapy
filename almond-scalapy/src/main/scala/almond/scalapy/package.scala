@@ -28,21 +28,13 @@ package object scalapy {
     * Cells whose first line is `%%python` are then run by the Python interpreter of ScalaPy, in its
     * globals: what they define can be accessed from Scala via `py.Dynamic.global`.
     *
-    * @param kernel
-    *   the `kernel` value of Almond sessions
-    */
-  def initPython(kernel: almond.api.JupyterApi): Unit =
-    PythonCells.init(kernel)
-
-  /** Enables `%%python` cells
-    *
-    * @param kernel
-    *   the `kernel` value of Almond sessions
     * @param autoBind
     *   whether `%%python` cells bind the names they define as Scala values by default, like with
     *   `%%python --bind`
+    * @param kernel
+    *   the `kernel` value of Almond sessions, implicitly available in notebook cells
     */
-  def initPython(kernel: almond.api.JupyterApi, autoBind: Boolean): Unit =
+  def initPython(autoBind: Boolean = false)(implicit kernel: almond.api.JupyterApi): Unit =
     PythonCells.init(kernel, autoBind)
 
   private val pyFormatDisplayData = py.Dynamic.global.__almond_scalapy_format_display_data
