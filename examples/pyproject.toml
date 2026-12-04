@@ -7,6 +7,8 @@ dependencies = [
   # the notebooks use the Python of this environment via ScalaPy, and display IPython objects
   "ipython>=8",
   "jupyter-client>=8",
+  # used from the %%python cells of the python-cells notebooks
+  "matplotlib>=3.8",
   "nbconvert>=7.17",
 ]
 

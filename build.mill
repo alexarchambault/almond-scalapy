@@ -38,6 +38,9 @@ object ScalaVersions {
 object Deps {
   def jvmRepr = mvn"com.github.jupyter:jvm-repr:0.4.0"
   def scalapy = mvn"me.shadaj::scalapy-core:0.5.2"
+  // The API of the almond kernels, that they put on the class path of user code. The oldest
+  // version we can use for all the Scala versions we build for.
+  def almondApi = mvn"sh.almond::api:0.15.0"
 }
 
 object Publishing {
@@ -115,6 +118,7 @@ trait AlmondScalaPy extends CrossSbtModule with PublishModule with Mima {
     Deps.jvmRepr
   )
   def compileMvnDeps = Seq(
+    Deps.almondApi,
     Deps.scalapy
   )
 
