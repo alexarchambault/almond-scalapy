@@ -11,7 +11,7 @@ Used to live in the almond repository, up to almond 0.15.0.
 The almond kernel loads `almond-scalapy` automatically when ScalaPy is added as a library. It can
 also be added manually:
 ```scala
-import $ivy.`sh.almond::almond-scalapy:0.15.0`
+//> using dep sh.almond::almond-scalapy:0.15.0
 ```
 
 Then call
