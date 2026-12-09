@@ -30,7 +30,7 @@ package object scalapy {
     *   the `kernel` value of Almond sessions, implicitly available in notebook cells
     */
   def initPython(autoBind: Boolean = false)(implicit kernel: almond.api.JupyterApi): Unit =
-    PythonCells.init(kernel, autoBind)
+    AlmondPythonCells.init(kernel, autoBind)
 
   private lazy val pyFormatDisplayData = {
     formatDisplayDataLoaded

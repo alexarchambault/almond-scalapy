@@ -35,9 +35,12 @@ object `package` extends Module {
   def realPath(path: os.Path): String =
     path.toNIO.toRealPath().toString
 
-  /** A local Maven repository, with almond-scalapy published in it for all Scala versions */
+  /** A local Maven repository, with almond-scalapy and ammonite-scalapy, that it depends on,
+    * published in it for all Scala versions
+    */
   def localRepo: T[PathRef] = {
-    val repos = Task.sequence(build.`almond-scalapy`.crossModules.map(_.publishLocalTestRepo))
+    val modules = build.`almond-scalapy`.crossModules ++ build.`ammonite-scalapy`.crossModules
+    val repos   = Task.sequence(modules.map(_.publishLocalTestRepo))
     Task {
       for (repo <- repos(); elem <- os.list(repo.path))
         os.copy.into(elem, Task.dest, mergeFolders = true)

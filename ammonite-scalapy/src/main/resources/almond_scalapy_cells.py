@@ -1,4 +1,5 @@
-"""Runs the Python cells of Almond notebooks (`%%python` cells), via ScalaPy.
+"""Runs the Python cells of Almond notebooks, or the Python commands of the Ammonite REPL
+(`%%python` cells), via ScalaPy.
 
 Loaded once by `almond.scalapy.PythonCells.init`, as the `almond_scalapy_cells` module. The cells run
 in `user_ns`, the globals of ScalaPy, so that what they define is visible from Scala via
@@ -90,7 +91,13 @@ def _flush_streams():
             stream.flush()
 
 
-def init(ns, stdout_cb, stderr_cb, display_cb):
+def init(ns, stdout_cb, stderr_cb, display_cb, inline_figures=True):
+    """Sets up the module
+
+    inline_figures tells whether matplotlib figures should be displayed when cells end, via a
+    backend of ours, unless MPLBACKEND says otherwise. If false, matplotlib uses its own default
+    backend, like in the Python REPL.
+    """
     global user_ns, _stdout_cb, _stderr_cb, _display_cb
     user_ns = ns
     _stdout_cb = stdout_cb
@@ -101,7 +108,8 @@ def init(ns, stdout_cb, stderr_cb, display_cb):
     sys.stderr = _Stream("<stderr>", "_stderr_cb")
     builtins.display = display
 
-    _setup_matplotlib()
+    if inline_figures:
+        _setup_matplotlib()
 
 
 # Displays
