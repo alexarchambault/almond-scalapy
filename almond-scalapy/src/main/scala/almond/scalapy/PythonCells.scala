@@ -158,7 +158,7 @@ object PythonCells {
       )
       kernel.addPostInterruptHook(
         "almond-scalapy-python-cells",
-        _ => module.interrupt()
+        () => module.interrupt()
       )
     }
   }

@@ -12,8 +12,7 @@ import java.util.Locale
 
 import scala.util.Properties
 
-/** The example notebooks, run with released almond kernels using the almond-scalapy of this
-  * repository.
+/** The example notebooks, run with almond kernels using the almond-scalapy of this repository.
   *
   * The notebooks of `notebooks/scala-<binary Scala version>` are run with the kernel of [[kernel]]
   * for that binary Scala version, and their outputs compared with the ones they were committed
@@ -21,8 +20,9 @@ import scala.util.Properties
   */
 object `package` extends Module {
 
-  /** The almond version whose kernels run the notebooks */
-  def almondVersion = "0.15.0"
+  /** The almond version whose kernels run the notebooks, the one almond-scalapy is compiled against
+    */
+  def almondVersion = build.Deps.almondVersion
 
   /** The Scala versions the notebooks are run with, one per binary Scala version we publish for */
   def scalaVersions = Seq("2.12.21", "2.13.18", "3.9.0")
@@ -61,25 +61,14 @@ object `package` extends Module {
       if (JvmWorkerUtil.isScala3(crossValue)) "scala-3"
       else "scala-" + crossValue.split('.').take(2).mkString(".")
 
-    // almond depends on jvm-repr, only published on JitPack
     def repositories = Task {
-      super.repositories() ++ Seq("jitpack")
+      super.repositories() ++ Seq(build.Deps.sonatypeSnapshots)
     }
     def mvnDeps = Seq(
       mvn"sh.almond::scala-kernel:$almondVersion",
       if (JvmWorkerUtil.isScala3(crossValue)) mvn"org.scala-lang::scala3-compiler:$crossValue"
       else mvn"org.scala-lang:scala-compiler:$crossValue"
-    ) ++ jna
-
-    // The almond 0.15.0 kernels for Scala 2.13 tell Ammonite that JNA is on their class path, so
-    // that it leaves it out of the dependencies users add, like ScalaPy: their list of
-    // dependencies is computed with Scala 2.13.3, whose jline depends on JNA. The jline of the
-    // later Scala 2.13 versions doesn't any more, so we add JNA ourselves, in the version that list
-    // has. The almond versions after 0.15.0 ship a list per Scala version - drop this when
-    // bumping almondVersion.
-    private def jna =
-      if (crossValue.startsWith("2.13.")) Seq(mvn"net.java.dev.jna:jna:5.3.1")
-      else Nil
+    )
 
     // The kernel is built with the oldest Scala version of its binary version, force ours, so that
     // it runs - and compiles the notebook cells - with it. Mill forces the Scala artifacts whose

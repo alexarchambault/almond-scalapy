@@ -36,11 +36,22 @@ object ScalaVersions {
 }
 
 object Deps {
-  def jvmRepr = mvn"com.github.jupyter:jvm-repr:0.4.0"
   def scalapy = mvn"me.shadaj::scalapy-core:0.5.2"
-  // The API of the almond kernels, that they put on the class path of user code. The oldest
-  // version we can use for all the Scala versions we build for.
-  def almondApi = mvn"sh.almond::api:0.15.0"
+  // The almond API below is a snapshot, referred to by the timestamped version it was published
+  // with, so that our builds don't change when new snapshots get published.
+
+  /** The almond version we compile against, and whose kernels run the example notebooks
+    *
+    * The `%%python` cells of almond-scalapy use APIs that are only in the almond versions after
+    * 0.15.0.
+    */
+  def almondVersion = "0.15.1-20261208.211426-164"
+  // The API of the almond kernels, that they put on the class path of user code. It has the
+  // jvm-repr classes, that almond vendors since the versions after 0.15.0.
+  def almondApi = mvn"sh.almond::api:$almondVersion"
+
+  /** Where the snapshots of almond are published */
+  def sonatypeSnapshots = "https://central.sonatype.com/repository/maven-snapshots"
 }
 
 object Publishing {
@@ -114,17 +125,13 @@ object Publishing {
 }
 
 trait AlmondScalaPy extends CrossSbtModule with PublishModule with Mima {
-  def mvnDeps = Seq(
-    Deps.jvmRepr
-  )
   def compileMvnDeps = Seq(
     Deps.almondApi,
     Deps.scalapy
   )
 
-  // jvm-repr is only published on JitPack
   def repositories = Task {
-    super.repositories() ++ Seq("jitpack")
+    super.repositories() ++ Seq(Deps.sonatypeSnapshots)
   }
 
   def jvmVersion = Task {

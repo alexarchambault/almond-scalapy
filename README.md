@@ -34,7 +34,8 @@ xs = np.arange(10)
 print("Hello from Python")
 xs.sum()
 ```
-This works whether `--toree-magics` is enabled or not.
+This works whether `--toree-magics` is enabled or not. `%%python` cells need an almond version
+after 0.15.0.
 
 Unless ScalaPy was told which Python library to load (via `SCALAPY_PYTHON_LIBRARY` or the
 `scalapy.python.library` Java property), `initPython` and `initDisplay` use the Python of the active
