@@ -2,10 +2,15 @@
 
 [![CI](https://github.com/almond-sh/almond-scalapy/actions/workflows/ci.yml/badge.svg)](https://github.com/almond-sh/almond-scalapy/actions/workflows/ci.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/sh.almond/almond-scalapy_2.13)](https://central.sonatype.com/artifact/sh.almond/almond-scalapy_2.13)
+[![View demo on nbviewer](https://img.shields.io/badge/view%20demo%20on-nbviewer-brightgreen.svg)](https://nbviewer.org/github/almond-sh/almond-scalapy/blob/main/examples/notebooks/scala-3/python-cells.ipynb)
 [![License](https://img.shields.io/badge/License-BSD%203--Clause-blue.svg)](LICENSE)
 
 [ScalaPy](https://scalapy.dev) integration for the [Almond](https://github.com/almond-sh/almond)
 Scala Jupyter kernel and the [Ammonite](https://github.com/almond-sh/Ammonite) REPL of Almond.
+
+See the [Scala 3 demo notebook on nbviewer](https://nbviewer.org/github/almond-sh/almond-scalapy/blob/main/examples/notebooks/scala-3/python-cells.ipynb)
+(and the [rich displays demo](https://nbviewer.org/github/almond-sh/almond-scalapy/blob/main/examples/notebooks/scala-3/scalapy-displays.ipynb))
+for full rendered examples.
 
 - **Rich Jupyter displays** — render ScalaPy values using Python's `_repr_*_` / `_repr_mimebundle_` protocols (HTML, SVG, PNG, JPEG, Markdown, LaTeX, JSON, JavaScript)
 - **`%%python` cells and commands** — write Python directly inside Almond notebooks and the Ammonite REPL, sharing state with ScalaPy
@@ -65,6 +70,11 @@ display.Markdown("# Title\nSome *Markdown*")
 display.Math("a = b + c")
 ```
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/displays-dark.webp">
+  <img src="docs/media/displays.webp" alt="Rich HTML, LaTeX math, and Markdown displays from ScalaPy in Almond" width="640">
+</picture>
+
 `initDisplay` checks for the following Python methods on `py.Any` values (falling back to regular
 Scala printing when none are present):
 
@@ -119,6 +129,11 @@ xs.sum()
   Python traceback starting at the cell source. Interrupting a cell raises `KeyboardInterrupt` in
   the running Python code.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/python-cells-dark.webp">
+  <img src="docs/media/python-cells.webp" alt="Running %%python cells and accessing Python globals from Scala" width="640">
+</picture>
+
 ### Rich displays and Matplotlib
 
 - **Built-in `display(*objs)`**: Available without imports inside Python cells (like IPython's
@@ -142,6 +157,11 @@ xs.sum()
   plt.title("squares");
   ```
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/matplotlib-dark.webp">
+  <img src="docs/media/matplotlib.webp" alt="Built-in display() and inline Matplotlib plots in %%python cells" width="640">
+</picture>
+
 ### Passing values between Scala and Python
 
 Use `-i` (`--input`) to copy Scala values into Python globals before a cell runs, and `-o`
@@ -163,6 +183,11 @@ total * 2                               // Double = 15.0
 stats.bracketAccess("max").as[Double]   // stats is a py.Dynamic
 bounds("min")                           // Double = 1.0
 ```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/inputs-outputs-dark.webp">
+  <img src="docs/media/inputs-outputs.webp" alt="Passing Scala values into Python with -i and binding typed Scala outputs with -o" width="680">
+</picture>
 
 - **`-i` / `--input`**: Accepts comma-separated Scala identifiers (and can be repeated). Converts
   values using the [`almond.scalapy.PythonInput`](ammonite-scalapy/src/main/scala/almond/scalapy/PythonInput.scala)
@@ -202,6 +227,11 @@ class Point:
 area(radius).as[Double]   // Double = 12.566370614359172
 Point(1, 2)               // py.Dynamic
 ```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/auto-bind-dark.webp">
+  <img src="docs/media/auto-bind.webp" alt="Automatic binding of Python definitions with --bind and autoBind = true" width="640">
+</picture>
 
 - **What is bound**: Top-level assignments (including unpacking, annotated, and augmented
   assignments), `def` / `async def`, `class`, `for` / `with` targets, module-level walrus (`:=`)
@@ -311,8 +341,8 @@ Complete, CI-verified notebooks are committed under `examples/notebooks/`:
 
 | Topic | Scala 2.12 | Scala 2.13 | Scala 3 |
 | --- | --- | --- | --- |
-| Rich displays (`initDisplay`) | [scalapy-displays.ipynb](examples/notebooks/scala-2.12/scalapy-displays.ipynb) | [scalapy-displays.ipynb](examples/notebooks/scala-2.13/scalapy-displays.ipynb) | [scalapy-displays.ipynb](examples/notebooks/scala-3/scalapy-displays.ipynb) |
-| `%%python` cells | [python-cells.ipynb](examples/notebooks/scala-2.12/python-cells.ipynb) | [python-cells.ipynb](examples/notebooks/scala-2.13/python-cells.ipynb) | [python-cells.ipynb](examples/notebooks/scala-3/python-cells.ipynb) |
+| Rich displays (`initDisplay`) | [GitHub](examples/notebooks/scala-2.12/scalapy-displays.ipynb) · [nbviewer](https://nbviewer.org/github/almond-sh/almond-scalapy/blob/main/examples/notebooks/scala-2.12/scalapy-displays.ipynb) | [GitHub](examples/notebooks/scala-2.13/scalapy-displays.ipynb) · [nbviewer](https://nbviewer.org/github/almond-sh/almond-scalapy/blob/main/examples/notebooks/scala-2.13/scalapy-displays.ipynb) | [GitHub](examples/notebooks/scala-3/scalapy-displays.ipynb) · [nbviewer](https://nbviewer.org/github/almond-sh/almond-scalapy/blob/main/examples/notebooks/scala-3/scalapy-displays.ipynb) |
+| `%%python` cells | [GitHub](examples/notebooks/scala-2.12/python-cells.ipynb) · [nbviewer](https://nbviewer.org/github/almond-sh/almond-scalapy/blob/main/examples/notebooks/scala-2.12/python-cells.ipynb) | [GitHub](examples/notebooks/scala-2.13/python-cells.ipynb) · [nbviewer](https://nbviewer.org/github/almond-sh/almond-scalapy/blob/main/examples/notebooks/scala-2.13/python-cells.ipynb) | [GitHub](examples/notebooks/scala-3/python-cells.ipynb) · [nbviewer](https://nbviewer.org/github/almond-sh/almond-scalapy/blob/main/examples/notebooks/scala-3/python-cells.ipynb) |
 
 ## Development
 
@@ -351,6 +381,15 @@ Jupyter runs from the Python environment defined in [examples/pyproject.toml](ex
 with exact versions pinned in [examples/uv.lock](examples/uv.lock). The build downloads
 [uv](https://docs.astral.sh/uv/) automatically, so no pre-installed Python/Jupyter setup is
 required. To refresh the pinned Python versions, run `uv lock --upgrade` inside `examples/`.
+
+### Recording the README demos
+
+The animated WebP demos under `docs/media/` are recorded from a real JupyterLab session using the
+local `almond-scalapy` build (see [docs/demos/README.md](docs/demos/README.md)):
+
+```sh
+./docs/demos/record.sh
+```
 
 ### Releasing
 
