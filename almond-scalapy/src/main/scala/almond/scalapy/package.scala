@@ -1,12 +1,9 @@
 package almond
 
-import java.{util => ju}
-import jupyter.{Displayer, Displayers}
 import me.shadaj.scalapy.interpreter.CPythonInterpreter
 import me.shadaj.scalapy.py
 import me.shadaj.scalapy.py.{PyQuote, SeqConverters}
 import scala.io.Source
-import scala.jdk.CollectionConverters._
 
 package object scalapy {
 
@@ -18,15 +15,7 @@ package object scalapy {
 
   def initDisplay: Unit = {
     formatDisplayDataLoaded
-    Displayers.register(
-      classOf[py.Any],
-      new Displayer[py.Any] {
-        def display(obj: py.Any): ju.Map[String, String] = {
-          val (data, _) = formatDisplayData(obj)
-          if (data.isEmpty) null else data.asJava
-        }
-      }
-    )
+    JvmReprDisplays.register(obj => formatDisplayData(obj)._1)
   }
 
   /** Enables `%%python` cells
@@ -41,7 +30,7 @@ package object scalapy {
     *   the `kernel` value of Almond sessions, implicitly available in notebook cells
     */
   def initPython(autoBind: Boolean = false)(implicit kernel: almond.api.JupyterApi): Unit =
-    PythonCells.init(kernel, autoBind)
+    AlmondPythonCells.init(kernel, autoBind)
 
   private lazy val pyFormatDisplayData = {
     formatDisplayDataLoaded

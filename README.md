@@ -2,16 +2,21 @@
 
 [ScalaPy](https://scalapy.dev) integration for the [almond](https://github.com/almond-sh/almond)
 Scala Jupyter kernel: lets Python objects handled via ScalaPy be displayed in notebooks with
-their rich representations (HTML, images, …).
+their rich representations (HTML, images, …), and adds `%%python` cells to notebooks.
 
 Used to live in the almond repository, up to almond 0.15.0.
+
+This repository publishes two modules:
+- `almond-scalapy`, for the almond kernels
+- `ammonite-scalapy`, for the [Ammonite](https://github.com/almond-sh/Ammonite) REPL of Almond:
+  `%%python` commands (see [below](#python-commands-in-ammonite)). `almond-scalapy` depends on it.
 
 ## Usage
 
 The almond kernel loads `almond-scalapy` automatically when ScalaPy is added as a library. It can
 also be added manually:
 ```scala
-import $ivy.`sh.almond::almond-scalapy:0.15.0`
+//> using dep sh.almond::almond-scalapy:0.15.0
 ```
 
 Then call
@@ -34,7 +39,8 @@ xs = np.arange(10)
 print("Hello from Python")
 xs.sum()
 ```
-This works whether `--toree-magics` is enabled or not.
+This works whether `--toree-magics` is enabled or not. `%%python` cells need an almond version
+after 0.15.0.
 
 Unless ScalaPy was told which Python library to load (via `SCALAPY_PYTHON_LIBRARY` or the
 `scalapy.python.library` Java property), `initPython` and `initDisplay` use the Python of the active
@@ -103,6 +109,44 @@ Limitations:
   JDK 20 or later can only do that when interrupted with an `interrupt_request` message
   (`"interrupt_mode": "message"` in their kernel spec), not with `SIGINT`
 
+## Python commands in Ammonite
+
+`%%python` cells can also be used from the [Ammonite](https://github.com/almond-sh/Ammonite) REPL
+of Almond, from the version of it that supports execute hooks on, via `ammonite-scalapy`:
+```scala
+@ //> using dep sh.almond::ammonite-scalapy:<version> me.shadaj::scalapy-core:0.5.2
+```
+`ammonite-scalapy` is available in the versions of this repository after 0.15.0. Then call
+```scala
+almond.scalapy.Ammonite.initPython()
+```
+to run the commands starting with a `%%python` line with the Python interpreter of ScalaPy. Like
+the other cell magic commands of Ammonite, they end with a blank line, like in IPython:
+```text
+@ %%python
+  import numpy as np
+  xs = np.arange(10)
+  print("Hello from Python")
+  xs.sum()
+
+Hello from Python
+np.int64(45)
+```
+They accept the same options as the `%%python` cells of Almond (`-i`, `-o`, `--bind`, …), and
+`Ammonite.initPython` accepts `autoBind` like `initPython`. The values `-o` and `--bind` bind are
+printed by Ammonite like the ones Scala code defines:
+```text
+@ %%python -o total:Double
+  total = sum([1.0, 2.5, 3.5])
+
+total: Double = 7.0
+```
+
+What Python commands print, and the text representation of their results (their `repr`, like in
+the Python REPL), are printed on the console. Python exceptions are reported with their
+traceback, and Ctrl-C raises `KeyboardInterrupt` in the Python code. matplotlib uses its default
+backend.
+
 ## Building
 
 ```text
@@ -111,8 +155,9 @@ $ ./mill __.mimaReportBinaryIssues
 $ ./mill __.publishLocal
 ```
 
-`almond-scalapy` is built once per binary Scala version (2.12, 2.13, 3), with the oldest Scala
-version the almond kernels support for it, so that it can be used from all of them.
+`almond-scalapy` and `ammonite-scalapy` are built once per binary Scala version (2.12, 2.13, 3),
+with the oldest Scala version the almond kernels support for it, so that they can be used from all
+of them.
 
 ## Examples
 

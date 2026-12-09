@@ -36,11 +36,25 @@ object ScalaVersions {
 }
 
 object Deps {
-  def jvmRepr = mvn"com.github.jupyter:jvm-repr:0.4.0"
   def scalapy = mvn"me.shadaj::scalapy-core:0.5.2"
-  // The API of the almond kernels, that they put on the class path of user code. The oldest
-  // version we can use for all the Scala versions we build for.
-  def almondApi = mvn"sh.almond::api:0.15.0"
+  // The almond and Ammonite APIs below are snapshots, referred to by the timestamped versions they
+  // were published with, so that our builds don't change when new snapshots get published.
+
+  /** The almond version we compile against, and whose kernels run the example notebooks
+    *
+    * The `%%python` cells of almond-scalapy use APIs that are only in the almond versions after
+    * 0.15.0.
+    */
+  def almondVersion = "0.15.1-20261208.211426-164"
+  // The API of the almond kernels, that they put on the class path of user code. It has the
+  // jvm-repr classes, that almond vendors since the versions after 0.15.0.
+  def almondApi = mvn"sh.almond::api:$almondVersion"
+  // The API of the Ammonite REPL of Almond, that it puts on the class path of user code. We need a
+  // version with execute hooks, that only snapshots have for now.
+  def ammoniteReplApi = mvn"sh.almond.ammonite::ammonite-repl-api:3.1.1-20261208.230649-48"
+
+  /** Where the snapshots of almond and of the Ammonite of Almond are published */
+  def sonatypeSnapshots = "https://central.sonatype.com/repository/maven-snapshots"
 }
 
 object Publishing {
@@ -113,18 +127,11 @@ object Publishing {
   }
 }
 
-trait AlmondScalaPy extends CrossSbtModule with PublishModule with Mima {
-  def mvnDeps = Seq(
-    Deps.jvmRepr
-  )
-  def compileMvnDeps = Seq(
-    Deps.almondApi,
-    Deps.scalapy
-  )
+/** What our published modules have in common */
+trait ScalaPyModule extends CrossSbtModule with PublishModule with Mima {
 
-  // jvm-repr is only published on JitPack
   def repositories = Task {
-    super.repositories() ++ Seq("jitpack")
+    super.repositories() ++ Seq(Deps.sonatypeSnapshots)
   }
 
   def jvmVersion = Task {
@@ -187,12 +194,50 @@ trait AlmondScalaPy extends CrossSbtModule with PublishModule with Mima {
     PathRef(dest)
   }
 
+  // The versions tagged in this repository, that all our modules are published in
+  def mimaPreviousVersions = Task.Input {
+    Publishing.previousTaggedVersions()
+  }
+  // No previous artifacts means nothing to check, rather than an error like by default: modules
+  // that weren't in the almond repository have none until the first version tagged in this one
+  def mimaPreviousArtifacts = Task {
+    val org = pomSettings().organization
+    val id  = artifactId()
+    mimaPreviousVersions().map(v => mvn"$org:$id:$v")
+  }
+}
+
+/** ScalaPy integration for the Ammonite REPL of Almond: `%%python` commands
+  *
+  * Also has what `%%python` cells have in common in Almond and in Ammonite, that almond-scalapy
+  * builds on.
+  */
+object `ammonite-scalapy` extends Cross[AmmoniteScalaPy](ScalaVersions.all)
+trait AmmoniteScalaPy     extends ScalaPyModule {
+  def compileMvnDeps = Seq(
+    Deps.ammoniteReplApi,
+    Deps.scalapy
+  )
+}
+
+/** ScalaPy integration for the almond kernels: rich displays of ScalaPy values, and `%%python`
+  * cells
+  */
+object `almond-scalapy` extends Cross[AlmondScalaPy](ScalaVersions.all)
+trait AlmondScalaPy     extends ScalaPyModule {
+  def moduleDeps = Seq(
+    `ammonite-scalapy`(crossValue)
+  )
+  def compileMvnDeps = Seq(
+    Deps.almondApi,
+    Deps.scalapy
+  )
+
+  // almond-scalapy was published from the almond repository up to almond 0.15.0
   def mimaPreviousVersions = Task.Input {
     Publishing.almondVersions ++ Publishing.previousTaggedVersions()
   }
 }
-
-object `almond-scalapy` extends Cross[AlmondScalaPy](ScalaVersions.all)
 
 /** A patched JrtClassPath for scalac 2.12.8, letting it expand macros on JDK 15+.
   *

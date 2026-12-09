@@ -1,42 +1,78 @@
 package almond.scalapy
 
-import almond.api.JupyterApi
-import almond.interpreter.api.{DisplayData, ExecuteResult}
 import me.shadaj.scalapy.interpreter.CPythonInterpreter
 import me.shadaj.scalapy.py
 import me.shadaj.scalapy.readwrite.{Reader, Writer}
 
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
 
 import scala.io.Source
 
 /** `%%python` cells, run with the Python interpreter of ScalaPy
   *
-  * Enable them with `almond.scalapy.initPython()`. Cells starting with a `%%python` line then get
-  * run by Python. Their code is run in the globals of ScalaPy, so that what they define is
-  * accessible from Scala via `py.Dynamic.global`.
+  * Enable them with `almond.scalapy.initPython()` in Almond, or
+  * `almond.scalapy.Ammonite.initPython()` in the Ammonite REPL. Cells starting with a `%%python`
+  * line then get run by Python. Their code is run in the globals of ScalaPy, so that what they
+  * define is accessible from Scala via `py.Dynamic.global`.
+  *
+  * This object handles what doesn't depend on where cells come from. [[AmmonitePythonCells]] plugs
+  * it into Ammonite, and `AlmondPythonCells`, in almond-scalapy, into Almond.
   */
 object PythonCells {
 
-  private val initialized = new AtomicBoolean(false)
+  /** Where cells come from, and where their outputs go */
+  private[scalapy] trait Host {
 
-  @volatile private var kernelOpt = Option.empty[JupyterApi]
+    /** Sends some standard output of Python to the current cell output */
+    def stdout(s: String): Unit
+
+    /** Sends some standard error of Python to the current cell output */
+    def stderr(s: String): Unit
+
+    /** Shows the result of a cell, or a value passed to `display` */
+    def display(data: DisplayData): Unit
+
+    /** Reports an exception that Python raised when running a cell, and returns the exception that
+      * the cell should fail with
+      */
+    def error(err: RunResult.Error): Throwable
+
+    /** Whether matplotlib figures should be shown with `display` when cells end, rather than via
+      * the default backend of matplotlib
+      */
+    def inlineFigures: Boolean
+  }
+
+  /** What `format_display` in almond_scalapy_cells.py returns
+    *
+    * @param data
+    *   (MIME type, content) pairs
+    * @param jsonMimes
+    *   the MIME types whose content is JSON
+    * @param metadata
+    *   (MIME type, JSON metadata) pairs
+    */
+  private[scalapy] final case class DisplayData(
+    data: List[(String, String)],
+    jsonMimes: Set[String],
+    metadata: List[(String, String)]
+  ) {
+    def text: Option[String] =
+      data.collectFirst { case ("text/plain", content) => content }
+  }
+
+  @volatile private var hostOpt = Option.empty[Host]
 
   /** Whether `%%python` cells bind the names they define as Scala values by default */
   @volatile private var autoBind = false
 
-  private def kernel: JupyterApi =
-    kernelOpt.getOrElse {
+  private def host: Host =
+    hostOpt.getOrElse {
       throw new IllegalStateException(
-        "%%python cells not initialized, call almond.scalapy.initPython() first"
+        "%%python cells not initialized, call almond.scalapy.initPython() (Almond) or " +
+          "almond.scalapy.Ammonite.initPython() (Ammonite) first"
       )
     }
-
-  /** The value of `kernel.silent` before a cell running generated code set it, to be restored after
-    * it
-    */
-  @volatile private var silentToRestore = Option.empty[Boolean]
 
   private val moduleName = "almond_scalapy_cells"
 
@@ -62,14 +98,6 @@ object PythonCells {
     )
   }
 
-  /** Sends some output to the current cell, or to the console if no cell is running */
-  private def output(f: JupyterApi => Unit, fallback: => Unit, kernel: JupyterApi): Unit =
-    try f(kernel)
-    catch {
-      case _: Exception =>
-        fallback
-    }
-
   /** Builds a DisplayData out of what `format_display` returns in almond_scalapy_cells.py */
   private def toDisplayData(formatted: py.Dynamic): DisplayData =
     toDisplayData(
@@ -79,45 +107,31 @@ object PythonCells {
     )
 
   private def toDisplayData(
-    data0: py.Any,
-    jsonMimes0: py.Any,
-    metadata0: py.Any
-  ): DisplayData = {
-    val data      = data0.as[List[(String, String)]]
-    val jsonMimes = jsonMimes0.as[List[String]].toSet
-    val metadata  = metadata0.as[List[(String, String)]]
-    DisplayData()
-      .withDetailedData(
-        data.map {
-          case (mime, content) =>
-            val value =
-              if (jsonMimes(mime)) DisplayData.Value.Json(content)
-              else DisplayData.Value.String(content)
-            mime -> value
-        }
-      )
-      .withDetailedMetadata(
-        metadata.map {
-          case (mime, content) =>
-            mime -> DisplayData.Value.Json(content)
-        }
-      )
-  }
+    data: py.Any,
+    jsonMimes: py.Any,
+    metadata: py.Any
+  ): DisplayData =
+    DisplayData(
+      data.as[List[(String, String)]],
+      jsonMimes.as[List[String]].toSet,
+      metadata.as[List[(String, String)]]
+    )
 
-  def init(kernel: JupyterApi, autoBind: Boolean): Unit = {
+  /** Loads the Python module running cells, and has it send outputs to `host`
+    *
+    * @return
+    *   whether this initialized things, false if they were already initialized
+    */
+  private[scalapy] def init(host: Host, autoBind: Boolean): Boolean = synchronized {
     this.autoBind = autoBind
-    if (initialized.compareAndSet(false, true)) {
+    hostOpt.isEmpty && {
       PythonEnvironment.configure()
       loadModule()
 
-      val stdout: String => Unit =
-        s => output(_.publish.stdout(s), System.out.print(s), kernel)
-      val stderr: String => Unit =
-        s => output(_.publish.stderr(s), System.err.print(s), kernel)
-      val display: (py.Any, py.Any, py.Any) => Unit = (data, jsonMimes, metadata) => {
-        val displayData = toDisplayData(data, jsonMimes, metadata)
-        output(_.publish.display(displayData), (), kernel)
-      }
+      val stdout: String => Unit                    = s => host.stdout(s)
+      val stderr: String => Unit                    = s => host.stderr(s)
+      val display: (py.Any, py.Any, py.Any) => Unit = (data, jsonMimes, metadata) =>
+        host.display(toDisplayData(data, jsonMimes, metadata))
 
       CPythonInterpreter.set(
         "__almond_scalapy_cells_stdout",
@@ -131,60 +145,28 @@ object PythonCells {
         "__almond_scalapy_cells_display",
         implicitly[Writer[(py.Any, py.Any, py.Any) => Unit]].write(display)
       )
+      val inlineFigures = if (host.inlineFigures) "True" else "False"
       // run from the globals of ScalaPy, so that globals() gives them to the module
       CPythonInterpreter.execManyLines(
         s"""__import__("$moduleName").init(
            |    globals(),
            |    __almond_scalapy_cells_stdout,
            |    __almond_scalapy_cells_stderr,
-           |    __almond_scalapy_cells_display
+           |    __almond_scalapy_cells_display,
+           |    $inlineFigures
            |)
            |del __almond_scalapy_cells_stdout, __almond_scalapy_cells_stderr, __almond_scalapy_cells_display
            |""".stripMargin
       )
 
-      kernelOpt = Some(kernel)
-      addExecuteHookFirst(kernel, new Hook(kernel))
-      kernel.addPostRunHook(
-        new JupyterApi.PostRunHook {
-          def process(result: ExecuteResult): ExecuteResult = {
-            for (silent <- silentToRestore) {
-              silentToRestore = None
-              kernel.silent(silent)
-            }
-            result
-          }
-        }
-      )
-      kernel.addPostInterruptHook(
-        "almond-scalapy-python-cells",
-        _ => module.interrupt()
-      )
+      hostOpt = Some(host)
+      true
     }
   }
 
-  /** Adds an execute hook, so that it runs before the ones already added
-    *
-    * The Toree cell magic hook of almond 0.15.0 discards the cells starting with a magic it doesn't
-    * know, like `%%python`, so we need to run before it when `--toree-magics` is enabled. The
-    * execute hooks aren't part of the public API, we get them via reflection, and fall back to
-    * adding our hook after them if that fails.
-    */
-  private def addExecuteHookFirst(kernel: JupyterApi, hook: JupyterApi.ExecuteHook): Unit = {
-    val existing =
-      try
-        kernel.getClass.getMethod("executeHooks").invoke(kernel) match {
-          case hooks: scala.collection.Seq[_] =>
-            hooks.toList.collect { case h: JupyterApi.ExecuteHook => h }
-          case _ => Nil
-        }
-      catch {
-        case _: ReflectiveOperationException => Nil
-      }
-    existing.foreach(kernel.removeExecuteHook)
-    kernel.addExecuteHook(hook)
-    existing.foreach(kernel.addExecuteHook)
-  }
+  /** Raises `KeyboardInterrupt` in the cell being run, if any */
+  private[scalapy] def interrupt(): Unit =
+    module.interrupt()
 
   /** The result of running a `%%python` cell */
   private[scalapy] sealed abstract class RunResult extends Product with Serializable
@@ -236,7 +218,7 @@ object PythonCells {
   }
 
   /** Thrown by the code generated for `%%python` cells, when Python raises an exception */
-  final class PythonCellException(val name: String, val message: String)
+  class PythonCellException(val name: String, val message: String)
       extends Exception(if (message.isEmpty) name else s"$name: $message") {
     // the Python traceback is printed instead
     override def fillInStackTrace(): Throwable = this
@@ -252,11 +234,9 @@ object PythonCells {
   def runCell(code: String): Unit =
     run(code) match {
       case RunResult.Success(resOpt) =>
-        for (res <- resOpt)
-          kernel.publish.display(res)
-      case RunResult.Error(name, message, traceback) =>
-        kernel.publish.stderr(traceback.mkString("", "\n", "\n"))
-        throw new PythonCellException(name, message)
+        resOpt.foreach(host.display)
+      case err: RunResult.Error =>
+        throw host.error(err)
     }
 
   /** A Python global, bound as a Scala value after a cell ran (`-o`) */
@@ -335,34 +315,39 @@ object PythonCells {
     else
       Nil
 
-  private final class Hook(kernel: JupyterApi) extends JupyterApi.ExecuteHook {
-    def hook(code: String): Either[JupyterApi.ExecuteHookResult, String] =
-      split(code) match {
-        case None               => Right(code)
-        case Some((args, body)) =>
-          PythonCellOptions.parse(args) match {
-            case Left(err) =>
-              Left(JupyterApi.ExecuteHookResult.Error("IllegalArgumentException", err, Nil))
-            case Right(options) =>
-              val autoBound = autoBoundNames(options, body)
-              if (options.inputs.nonEmpty || options.outputs.nonEmpty || autoBound.nonEmpty) {
-                // The generated code publishes the Python result itself, don't let the kernel
-                // print the values it defines
-                if (silentToRestore.isEmpty)
-                  silentToRestore = Some(kernel.silent)
-                kernel.silent(true)
-                Right(scalaCode(options, autoBound, body))
-              }
-              else
-                run(body) match {
-                  case RunResult.Success(resOpt) =>
-                    Left(
-                      JupyterApi.ExecuteHookResult.Success(resOpt.getOrElse(DisplayData.empty))
-                    )
-                  case RunResult.Error(name, message, traceback) =>
-                    Left(JupyterApi.ExecuteHookResult.Error(name, message, traceback))
-                }
-          }
-      }
+  /** What to do with a `%%python` cell */
+  private[scalapy] sealed abstract class Action extends Product with Serializable
+  private[scalapy] object Action {
+
+    /** The cell was run, with this result */
+    final case class Ran(result: RunResult) extends Action
+
+    /** The cell has to be run via this Scala code, as it passes values to or from Scala */
+    final case class RunScala(code: String) extends Action
+
+    /** The arguments of the `%%python` line are invalid */
+    final case class InvalidArguments(message: String) extends Action
   }
+
+  /** Processes a cell, if it's a `%%python` one
+    *
+    * Cells that don't pass values to or from Scala are run right away. The others are left to the
+    * returned Scala code.
+    *
+    * @return
+    *   `None` if `code` isn't a `%%python` cell
+    */
+  private[scalapy] def process(code: String): Option[Action] =
+    split(code).map {
+      case (args, body) =>
+        PythonCellOptions.parse(args) match {
+          case Left(err)      => Action.InvalidArguments(err)
+          case Right(options) =>
+            val autoBound = autoBoundNames(options, body)
+            if (options.inputs.nonEmpty || options.outputs.nonEmpty || autoBound.nonEmpty)
+              Action.RunScala(scalaCode(options, autoBound, body))
+            else
+              Action.Ran(run(body))
+        }
+    }
 }
