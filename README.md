@@ -4,7 +4,7 @@
 [![Maven Central](https://img.shields.io/maven-central/v/sh.almond/almond-scalapy_2.13)](https://central.sonatype.com/artifact/sh.almond/almond-scalapy_2.13)
 [![License](https://img.shields.io/badge/License-BSD%203--Clause-blue.svg)](LICENSE)
 
-[ScalaPy](https://scalapy.dev) integration for the [almond](https://github.com/almond-sh/almond)
+[ScalaPy](https://scalapy.dev) integration for the [Almond](https://github.com/almond-sh/almond)
 Scala Jupyter kernel and the [Ammonite](https://github.com/almond-sh/Ammonite) REPL of Almond.
 
 - **Rich Jupyter displays** — render ScalaPy values using Python's `_repr_*_` / `_repr_mimebundle_` protocols (HTML, SVG, PNG, JPEG, Markdown, LaTeX, JSON, JavaScript)
@@ -13,8 +13,8 @@ Scala Jupyter kernel and the [Ammonite](https://github.com/almond-sh/Ammonite) R
 - **Bidirectional Scala ↔ Python values** — pass Scala values into Python (`-i`), bind Python values back into Scala with optional type conversion (`-o`), or auto-bind top-level Python definitions (`--bind` / `autoBind`)
 - **Zero-config Python environment detection** — automatically picks up the active virtual environment (`VIRTUAL_ENV`) or `python3` from `PATH`
 
-> `almond-scalapy` used to live in the [almond](https://github.com/almond-sh/almond) repository up
-> to almond `0.15.0`. `ammonite-scalapy` and `%%python` support are available in versions after
+> `almond-scalapy` used to live in the [Almond](https://github.com/almond-sh/almond) repository up
+> to Almond `0.15.0`. `ammonite-scalapy` and `%%python` support are available in versions after
 > `0.15.0`.
 
 ## Modules
@@ -23,7 +23,7 @@ Published under `sh.almond` for Scala **2.12**, **2.13**, and **3** (JVM 8+):
 
 | Artifact | Target | Provides |
 | --- | --- | --- |
-| `sh.almond::almond-scalapy` | [almond](https://github.com/almond-sh/almond) Jupyter kernel | Rich displays for ScalaPy values (`initDisplay`) and `%%python` notebook cells (`initPython`). Depends on `ammonite-scalapy`. |
+| `sh.almond::almond-scalapy` | [Almond](https://github.com/almond-sh/almond) Jupyter kernel | Rich displays for ScalaPy values (`initDisplay`) and `%%python` notebook cells (`initPython`). Depends on `ammonite-scalapy`. |
 | `sh.almond::ammonite-scalapy` | [Ammonite](https://github.com/almond-sh/Ammonite) REPL of Almond | `%%python` commands in the REPL (`Ammonite.initPython`) and shared `%%python` cell runtime. |
 
 ## Contents
@@ -43,7 +43,7 @@ Published under `sh.almond` for Scala **2.12**, **2.13**, and **3** (JVM 8+):
 
 ## Rich displays for ScalaPy values
 
-The almond kernel loads `almond-scalapy` automatically when `scalapy-core` is added as a library.
+The Almond kernel loads `almond-scalapy` automatically when `scalapy-core` is added as a library.
 It can also be added manually:
 
 ```scala
@@ -80,7 +80,7 @@ Scala printing when none are present):
 
 ## Python cells in Almond
 
-> `%%python` cells require an almond version after `0.15.0`. They work whether `--toree-magics` is
+> `%%python` cells require an Almond version after `0.15.0`. They work whether `--toree-magics` is
 > enabled or not.
 
 Enable `%%python` cells by calling `initPython()`:
@@ -241,7 +241,7 @@ Point(1, 2)               // py.Dynamic
 - Code completion and inspections inside `%%python` cells are those of Scala, not Python.
 - Output written directly to native stdout/stderr file descriptors (bypassing Python's
   `sys.stdout`/`sys.stderr`) isn't captured.
-- Interrupting a cell only works when the kernel can interrupt execute hooks: almond `0.15.0`
+- Interrupting a cell only works when the kernel can interrupt execute hooks: Almond `0.15.0`
   kernels on JDK 20+ can only do that via an `interrupt_request` message
   (`"interrupt_mode": "message"` in their kernel spec), not with `SIGINT`.
 
@@ -327,7 +327,7 @@ Complete, CI-verified notebooks are committed under `examples/notebooks/`:
 Code formatting is checked in CI with `scalafmt --check`.
 
 `almond-scalapy` and `ammonite-scalapy` are cross-built once per binary Scala version (`2.12`,
-`2.13`, `3`), using the oldest Scala version the almond kernels support for each (`2.12.8`,
+`2.13`, `3`), using the oldest Scala version the Almond kernels support for each (`2.12.8`,
 `2.13.3`, and Scala 3 LTS `3.3.8`) and targeting JVM 8, so the published artifacts work across all
 supported Scala versions.
 
@@ -340,7 +340,7 @@ against their committed outputs with:
 ./mill examples.test
 ```
 
-They run with almond kernels (see `almondVersion` in [build.mill](build.mill)) configured to load
+They run with Almond kernels (see `almondVersion` in [build.mill](build.mill)) configured to load
 the `almond-scalapy` built from this repository. To update the committed outputs in place:
 
 ```sh
@@ -359,4 +359,4 @@ required. To refresh the pinned Python versions, run `uv lock --upgrade` inside 
 - Every push to `main` publishes a snapshot to
   [Sonatype Central Snapshots](https://central.sonatype.com/repository/maven-snapshots) and GitHub
   Packages, with its version derived from the latest `v*` tag (or from `0.15.0`, the last version
-  published from the almond repository, if there is none yet).
+  published from the Almond repository, if there is none yet).
